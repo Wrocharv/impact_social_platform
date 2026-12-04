@@ -13,6 +13,7 @@ import { serveStatic, setupVite } from "./vite";
 import { registerMercadoPagoWebhook } from "../paymentWebhook";
 import { whatsappWebhook } from "../whatsapp.webhook";
 import { runMigrationsResiliently } from "./runMigrations";
+import { registerApiGateway } from "../apiGateway";
 
 const PUBLIC_MAINTENANCE_MODE = process.env.PUBLIC_MAINTENANCE_MODE === "true";
 const PUBLIC_MAINTENANCE_CONFIRMATION =
@@ -148,6 +149,8 @@ async function startServer() {
   registerStorageProxy(app);
   registerUploadRoutes(app);
   registerOAuthRoutes(app);
+  // API externa (/api/v1) e conector MCP (/mcp) por chave de acesso
+  registerApiGateway(app);
   // tRPC API
   app.use(
     "/api/trpc",

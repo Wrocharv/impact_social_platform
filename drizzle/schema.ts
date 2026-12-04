@@ -454,3 +454,25 @@ export const monthlyPledgePayments = mysqlTable("monthlyPledgePayments", {
 });
 
 export type MonthlyPledgePayment = typeof monthlyPledgePayments.$inferSelect;
+
+/**
+ * Chaves de acesso a API e ao servidor MCP (o "conector" que o Claude usa).
+ * A chave em si nunca fica guardada: so o hash SHA-256 e os primeiros caracteres
+ * (para reconhecer qual e qual no painel). Quem perder a chave cria outra.
+ *   read  = so consulta
+ *   write = consulta + altera (o mesmo que um administrador de acesso total)
+ *   admin = tudo, inclusive administradores, chaves e consulta SQL de leitura
+ */
+export const apiKeys = mysqlTable("apiKeys", {
+  id: int("id").autoincrement().primaryKey(),
+  name: varchar("name", { length: 120 }).notNull(),
+  keyPrefix: varchar("keyPrefix", { length: 20 }).notNull(),
+  keyHash: varchar("keyHash", { length: 64 }).notNull().unique(),
+  scope: mysqlEnum("scope", ["read", "write", "admin"]).default("read").notNull(),
+  createdByAdminId: int("createdByAdminId").notNull(),
+  lastUsedAt: timestamp("lastUsedAt"),
+  revokedAt: timestamp("revokedAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type ApiKey = typeof apiKeys.$inferSelect;

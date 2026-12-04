@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { AlertCircle, Building2, CheckCircle2, ChevronDown, Edit2, ExternalLink, FileText, Handshake, Layout, Megaphone, PackagePlus, Plus, QrCode, ShieldCheck, Trash2, Users, XCircle } from "lucide-react";
 import AdminManagementSection from "@/components/admin/AdminManagementSection";
+import ApiKeysSection from "@/components/admin/ApiKeysSection";
 import CampaignAccountabilityDialog from "@/components/admin/CampaignAccountabilityDialog";
 import CampaignQrCodeDialog from "@/components/admin/CampaignQrCodeDialog";
 import MonthlyPledgesSection from "@/components/admin/MonthlyPledgesSection";
@@ -2495,6 +2496,7 @@ export default function AdminDashboard() {
           {isOwner && adminSession && (
             <TabsContent value="administrators" className="space-y-6">
               <AdminManagementSection currentAdminId={adminSession.id} />
+              <ApiKeysSection />
             </TabsContent>
           )}
         </Tabs>
