@@ -14,6 +14,23 @@ import { registerMercadoPagoWebhook } from "../paymentWebhook";
 import { whatsappWebhook } from "../whatsapp.webhook";
 import { runMigrationsResiliently } from "./runMigrations";
 import { registerApiGateway } from "../apiGateway";
+import { publicRateLimit, registerSecurityHeaders } from "./security";
+
+// Diagnóstico sem expor valor: só diz se cada segredo existe (e se tem tamanho
+// seguro). Serve para conferir pelo log do Render o que falta configurar.
+function logSecurityConfig() {
+  const status = (value: string | undefined, minLength = 1) => {
+    const v = value?.trim() ?? "";
+    if (!v) return "AUSENTE";
+    return v.length >= minLength ? "ok" : "CURTO";
+  };
+  console.log(
+    "[Security] JWT_SECRET=" + status(process.env.JWT_SECRET, 32) +
+      " MERCADO_PAGO_WEBHOOK_SECRET=" + status(process.env.MERCADO_PAGO_WEBHOOK_SECRET ?? process.env.MERCADOPAGO_WEBHOOK_SECRET) +
+      " PUBLIC_APP_URL=" + status(process.env.PUBLIC_APP_URL) +
+      " TWILIO_AUTH_TOKEN=" + status(process.env.TWILIO_AUTH_TOKEN),
+  );
+}
 
 const PUBLIC_MAINTENANCE_MODE = process.env.PUBLIC_MAINTENANCE_MODE === "true";
 const PUBLIC_MAINTENANCE_CONFIRMATION =
@@ -121,6 +138,8 @@ async function startServer() {
 
   const app = express();
   const server = createServer(app);
+  logSecurityConfig();
+  registerSecurityHeaders(app);
   const publicAppUrl = process.env.PUBLIC_APP_URL?.trim() || "https://www.parceriadobem.com.br";
   const isDevelopment = process.env.NODE_ENV === "development";
 
@@ -151,7 +170,8 @@ async function startServer() {
   registerOAuthRoutes(app);
   // API externa (/api/v1) e conector MCP (/mcp) por chave de acesso
   registerApiGateway(app);
-  // tRPC API
+  // tRPC API (com limite de tentativas nas buscas e formulários públicos)
+  app.use("/api/trpc", publicRateLimit());
   app.use(
     "/api/trpc",
     createExpressMiddleware({

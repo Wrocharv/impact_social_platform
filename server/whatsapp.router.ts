@@ -1,12 +1,13 @@
 import { z } from "zod";
-import { publicProcedure, router } from "./_core/trpc";
+import { adminProcedure, router } from "./_core/trpc";
 import { whatsappService } from "./whatsapp.service";
 import { getDb } from "./db";
 import { campaigns, campaignUpdates, campaignNeeds } from "../drizzle/schema";
 
 export const whatsappRouter = router({
-  // Receber e processar mensagem WhatsApp
-  handleMessage: publicProcedure
+  // Receber e processar mensagem WhatsApp.
+  // Só administrador: este fluxo cria campanha no banco e não pode ficar aberto.
+  handleMessage: adminProcedure
     .input(
       z.object({
         phoneNumber: z.string(),

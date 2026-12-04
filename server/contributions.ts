@@ -30,6 +30,7 @@ import {
 } from "./donorAccessCodes";
 import { buildDonorAccessCodeEmail, sendTransactionalEmail } from "./email";
 import { whatsappService } from "./whatsapp.service";
+import { firstNameWithInitial, toPublicDonorGreeting } from "./donorPrivacy";
 
 const CASH_AUDIT_DETAILS = ["cash_validated_in_person", "cash_validation_rejected"] as const;
 const CASH_PENDING_DETAILS = ["awaiting_cash_confirmation", "awaiting_validation", "awaiting_payment"] as const;
@@ -731,15 +732,8 @@ export const contributionsRouter = router({
         return null;
       }
 
-      return {
-        donorName: match.donorName,
-        donorCpf: match.donorCpf,
-        donorWhatsapp: match.donorWhatsapp,
-        donorEmail: match.donorEmail,
-        donorCity: match.donorCity,
-        donorChurch: match.donorChurch,
-        allowPublicDisplay: match.allowPublicDisplay ?? false,
-      };
+      // Rota pública: nada de CPF, e-mail, WhatsApp ou cidade (ver donorPrivacy.ts).
+      return toPublicDonorGreeting(match);
     }),
 
   getDonorProfileLookup: publicProcedure
@@ -753,10 +747,9 @@ export const contributionsRouter = router({
       const db = await getDb();
       const normalizedCpf = normalizeCpf(input.donorCpf) ?? "";
       const normalizedWhatsapp = input.donorWhatsapp?.replace(/\D/g, "") ?? "";
-      const normalizedName = input.donorName?.trim().toLowerCase() ?? "";
       const normalizedEmail = input.donorEmail?.trim().toLowerCase() ?? "";
 
-      if (!normalizedCpf && !normalizedWhatsapp && normalizedName.length < 2 && !normalizedEmail) {
+      if (!normalizedCpf && !normalizedWhatsapp && !normalizedEmail) {
         return null;
       }
 
@@ -775,27 +768,12 @@ export const contributionsRouter = router({
         const byWhatsapp = normalizedWhatsapp
           ? fallbackRows.find((row) => (row.donorWhatsapp || "").replace(/\D/g, "") === normalizedWhatsapp)
           : undefined;
-        const byName = !byCpf && !byWhatsapp && normalizedName
-          ? (
-            fallbackRows.find((row) => (row.donorName || "").trim().toLowerCase() === normalizedName)
-            || fallbackRows.find((row) => (row.donorName || "").trim().toLowerCase().includes(normalizedName))
-          )
-          : undefined;
-
-        const match = byCpf ?? byEmail ?? byWhatsapp ?? byName;
+        const match = byCpf ?? byEmail ?? byWhatsapp;
         if (!match) {
           return null;
         }
 
-        return {
-          donorName: match.donorName,
-          donorCpf: match.donorCpf,
-          donorWhatsapp: match.donorWhatsapp,
-          donorEmail: match.donorEmail,
-          donorCity: match.donorCity,
-          donorChurch: match.donorChurch,
-          allowPublicDisplay: match.allowPublicDisplay ?? false,
-        };
+        return toPublicDonorGreeting(match);
       }
 
       let rows: Array<{
@@ -852,27 +830,14 @@ export const contributionsRouter = router({
         ? rows.find((row) => (row.donorWhatsapp || "").replace(/\D/g, "") === normalizedWhatsapp)
         : undefined;
 
-      const byName = !byCpf && !byWhatsapp && normalizedName
-        ? (
-          rows.find((row) => (row.donorName || "").trim().toLowerCase() === normalizedName)
-          || rows.find((row) => (row.donorName || "").trim().toLowerCase().includes(normalizedName))
-        )
-        : undefined;
-
-      const match = byCpf ?? byEmail ?? byWhatsapp ?? byName;
+      // Busca por nome foi retirada: com um pedaço de nome dava para varrer a base.
+      const match = byCpf ?? byEmail ?? byWhatsapp;
       if (!match) {
         return null;
       }
 
-      return {
-        donorName: match.donorName,
-        donorCpf: match.donorCpf,
-        donorWhatsapp: match.donorWhatsapp,
-        donorEmail: match.donorEmail,
-        donorCity: match.donorCity,
-        donorChurch: match.donorChurch,
-        allowPublicDisplay: match.allowPublicDisplay ?? false,
-      };
+      // Rota pública: nada de CPF, e-mail, WhatsApp ou cidade (ver donorPrivacy.ts).
+      return toPublicDonorGreeting(match);
     }),
 
   getRegisteredDonors: sectionProcedure("community").query(async () => {
@@ -1088,11 +1053,10 @@ export const contributionsRouter = router({
       return [];
     }
 
-    return db
+    const rows = await db
       .select({
         id: contributions.id,
         donorName: contributions.donorName,
-        donorCity: contributions.donorCity,
         type: contributions.type,
         description: contributions.description,
         campaignId: contributions.campaignId,
@@ -1109,6 +1073,15 @@ export const contributionsRouter = router({
       )
       .orderBy(desc(contributions.createdAt))
       .limit(100);
+
+    // Mesmo com o "pode mostrar meu nome", a rota pública só leva o primeiro
+    // nome e a inicial; a cidade não sai mais (donorCity fica nulo pra a tela
+    // antiga continuar funcionando).
+    return rows.map((row) => ({
+      ...row,
+      donorName: firstNameWithInitial(row.donorName),
+      donorCity: null as string | null,
+    }));
   }),
 
   /**

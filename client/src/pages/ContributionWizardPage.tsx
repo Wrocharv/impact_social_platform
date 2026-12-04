@@ -8,7 +8,7 @@ import { trpc } from "@/lib/trpc";
 import { addLocalNeedProgress, readLocalNeedProgressForCampaign, readLocalNeedsForCampaign } from "@/lib/localNeeds";
 import { getMaterialContributionCopy, shouldShowMaterialContributionOption } from "@/lib/contributionFlow";
 import { AlertCircle, CheckCircle2, ChevronLeft, Copy, Heart, Loader2, Package, Users, DollarSign, Zap } from "lucide-react";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { Link, useLocation, useRoute } from "wouter";
 import { useDonorStorage } from "@/hooks/useDonorStorage";
@@ -236,6 +236,7 @@ export default function ContributionWizardPage() {
     return "type";
   });
   const [lastLookupKey, setLastLookupKey] = useState("");
+  const greetedDonorRef = useRef(false);
   const [financialAmountInput, setFinancialAmountInput] = useState("");
   const [hasAppliedInitialStep, setHasAppliedInitialStep] = useState(false);
   const [vipMediaReviewed, setVipMediaReviewed] = useState(false);
@@ -343,15 +344,19 @@ export default function ContributionWizardPage() {
 
     const normalizedCpf = normalizeCpfDigits(state.donorCpf);
     const normalizedWhatsapp = state.donorWhatsapp.replace(/\D/g, "");
-    const normalizedName = state.donorName.trim().toLowerCase();
     const normalizedEmail = state.donorEmail.trim().toLowerCase();
     const normalizedEmailLookup = /^\S+@\S+\.\S+$/.test(normalizedEmail) ? normalizedEmail : "";
 
-    if (normalizedCpf.length !== 11 && normalizedWhatsapp.length < 8 && normalizedName.length < 3 && !normalizedEmailLookup) return;
+    if (normalizedCpf.length !== 11 && normalizedWhatsapp.length < 8 && !normalizedEmailLookup) return;
 
-    const lookupKey = `${normalizedCpf}|${normalizedWhatsapp}|${normalizedName}|${normalizedEmail}`;
+    const lookupKey = `${normalizedCpf}|${normalizedWhatsapp}|${normalizedEmailLookup}`;
     if (lookupKey === lastLookupKey) return;
 
+    // Privacidade: o servidor não devolve mais CPF, e-mail, WhatsApp nem cidade
+    // de ninguém a partir de um CPF/WhatsApp digitado. Ele só confirma que a
+    // pessoa já doou e devolve o primeiro nome com a inicial, pra cumprimentar.
+    // Os campos continuam sendo preenchidos pela própria pessoa (ou pelos dados
+    // salvos neste aparelho).
     const timer = window.setTimeout(async () => {
       setLastLookupKey(lookupKey);
       let profile: Awaited<ReturnType<typeof utils.contributions.getDonorProfileLookup.fetch>> | null = null;
@@ -360,43 +365,19 @@ export default function ContributionWizardPage() {
         profile = await utils.contributions.getDonorProfileLookup.fetch({
           donorCpf: normalizedCpf.length === 11 ? normalizedCpf : undefined,
           donorWhatsapp: normalizedWhatsapp.length >= 8 ? state.donorWhatsapp : undefined,
-          donorName: normalizedName.length >= 3 ? state.donorName : undefined,
           donorEmail: normalizedEmailLookup || undefined,
         });
       } catch {
         profile = null;
       }
 
-      const resolvedProfile = profile;
-      if (!resolvedProfile) return;
-
-      setState((prev) => {
-        const next = {
-          ...prev,
-          donorName: resolvedProfile.donorName || prev.donorName,
-          donorCpf: resolvedProfile.donorCpf ? formatCpf(resolvedProfile.donorCpf) : prev.donorCpf,
-          donorWhatsapp: resolvedProfile.donorWhatsapp || prev.donorWhatsapp,
-          donorEmail: resolvedProfile.donorEmail || prev.donorEmail,
-          donorCity: resolvedProfile.donorCity || prev.donorCity,
-          donorChurch: resolvedProfile.donorChurch || prev.donorChurch,
-          allowPublicDisplay: resolvedProfile.allowPublicDisplay ?? prev.allowPublicDisplay,
-        };
-
-        const changed =
-          next.donorName !== prev.donorName
-          || next.donorCpf !== prev.donorCpf
-          || next.donorWhatsapp !== prev.donorWhatsapp
-          || next.donorEmail !== prev.donorEmail
-          || next.donorCity !== prev.donorCity
-          || next.donorChurch !== prev.donorChurch
-          || next.allowPublicDisplay !== prev.allowPublicDisplay;
-
-        if (changed) {
-          toast.success("Dados do doador preenchidos automaticamente.");
-        }
-
-        return next;
-      });
+      if (!profile?.found || greetedDonorRef.current) return;
+      greetedDonorRef.current = true;
+      toast.success(
+        profile.greetingName
+          ? `Que bom te ver de novo, ${profile.greetingName}!`
+          : "Que bom te ver de novo!",
+      );
     }, 450);
 
     return () => window.clearTimeout(timer);

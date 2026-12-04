@@ -1,5 +1,6 @@
 import express, { Request, Response } from "express";
 import { whatsappService } from "./whatsapp.service";
+import { isValidTwilioSignature } from "./twilioSignature";
 
 // Webhook para receber mensagens da Twilio/WhatsApp
 export const whatsappWebhook = express.Router();
@@ -45,7 +46,40 @@ async function sendWhatsAppMessage(to: string, body: string): Promise<void> {
 }
 
 // Rota para Twilio Webhook (POST)
+// Só aceita mensagem que veio de verdade do Twilio (assinatura com o Auth
+// Token). Sem isso, qualquer pessoa fazia o WhatsApp da ONG mandar mensagem
+// pra qualquer número, gastando o saldo da conta.
+function webhookUrlCandidates(req: Request): string[] {
+  const urls = new Set<string>();
+  const publicAppUrl = process.env.PUBLIC_APP_URL?.trim();
+  if (publicAppUrl) {
+    try {
+      urls.add(`${new URL(publicAppUrl).origin}${req.originalUrl}`);
+    } catch {
+      // PUBLIC_APP_URL inválida: segue com o host da requisição.
+    }
+  }
+  const host = (req.get("x-forwarded-host") || req.get("host") || "").split(",")[0].trim();
+  if (host) urls.add(`https://${host}${req.originalUrl}`);
+  return Array.from(urls);
+}
+
 whatsappWebhook.post("/webhook", async (req: Request, res: Response) => {
+  const authToken = process.env.TWILIO_AUTH_TOKEN?.trim() ?? "";
+  if (!authToken) {
+    console.warn("[WhatsApp] Webhook recusado: TWILIO_AUTH_TOKEN não configurado.");
+    return res.status(503).json({ error: "WhatsApp webhook disabled" });
+  }
+  if (!isValidTwilioSignature({
+    authToken,
+    signature: req.get("x-twilio-signature"),
+    urls: webhookUrlCandidates(req),
+    params: (req.body ?? {}) as Record<string, unknown>,
+  })) {
+    console.warn("[WhatsApp] Webhook recusado: assinatura do Twilio inválida ou ausente.");
+    return res.status(403).json({ error: "Invalid signature" });
+  }
+
   try {
     const { From, Body } = req.body;
 
@@ -220,8 +254,11 @@ whatsappWebhook.get("/webhook", (req: Request, res: Response) => {
 });
 
 
-// Rota de teste (simular mensagem)
+// Rota de teste (simular mensagem) — só em desenvolvimento.
 whatsappWebhook.post("/test", async (req: Request, res: Response) => {
+  if (process.env.NODE_ENV !== "development") {
+    return res.status(404).json({ error: "Not found" });
+  }
   try {
     const { phoneNumber, message } = req.body;
 

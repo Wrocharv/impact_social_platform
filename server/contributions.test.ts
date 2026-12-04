@@ -116,14 +116,17 @@ describe("contributions fallback without database", () => {
 
     const caller = appRouter.createCaller(createPublicContext());
 
-    await expect(caller.contributions.getDonorProfileLookup({ donorCpf: "123.456.789-01" })).resolves.toMatchObject({
-      donorName: "Wellington Rocha",
-      donorCpf: "12345678901",
-      donorWhatsapp: "64999058919",
-      donorCity: "Rio Verde",
-      donorChurch: "Igreja Central",
-      allowPublicDisplay: true,
-    });
+    // Rota pública: só confirma que achou e devolve primeiro nome + inicial.
+    const profile = await caller.contributions.getDonorProfileLookup({ donorCpf: "123.456.789-01" });
+    expect(profile).toEqual({ found: true, greetingName: "Wellington R." });
+    const raw = JSON.stringify(profile);
+    expect(raw).not.toContain("12345678901");
+    expect(raw).not.toContain("64999058919");
+    expect(raw).not.toContain("wellington@example.com");
+    expect(raw).not.toContain("Rio Verde");
+
+    // Busca por pedaço de nome não acha mais ninguém.
+    await expect(caller.contributions.getDonorProfileLookup({ donorName: "Wellington" })).resolves.toBeNull();
   });
 
   it("aceita contribuição financeira local mesmo sem banco disponível", async () => {
