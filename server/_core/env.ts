@@ -1,3 +1,5 @@
+import { createHash, randomBytes } from "node:crypto";
+
 const parseAdminEmails = (value: string | undefined) =>
   (value ?? "gospeltv@gmail.com")
     .split(",")
@@ -9,9 +11,31 @@ const parseBooleanFlag = (value: string | undefined) => {
   return normalized === "1" || normalized === "true" || normalized === "yes" || normalized === "on";
 };
 
+const DEV_COOKIE_SECRET = "dev-local-cookie-secret";
+
+// Segredo que assina as sessões (admin e usuário). Em produção NUNCA usa o
+// valor padrão do código: sem um JWT_SECRET forte, deriva um segredo do
+// DATABASE_URL (que só o servidor conhece) ou, sem ele, gera um aleatório.
+export function resolveCookieSecret(env: NodeJS.ProcessEnv = process.env): string {
+  const configured = env.JWT_SECRET?.trim() ?? "";
+  const isProduction = env.NODE_ENV === "production";
+  if (!isProduction) return configured || DEV_COOKIE_SECRET;
+  if (configured.length >= 16 && configured !== DEV_COOKIE_SECRET) return configured;
+  const seed = env.DATABASE_URL?.trim();
+  if (seed) return createHash("sha256").update("pdb-session-v1:" + seed).digest("hex");
+  return randomBytes(32).toString("hex");
+}
+
+export function cookieSecretMode(env: NodeJS.ProcessEnv = process.env): string {
+  const configured = env.JWT_SECRET?.trim() ?? "";
+  if (env.NODE_ENV !== "production") return configured ? "configurado" : "padrao-dev";
+  if (configured.length >= 16 && configured !== DEV_COOKIE_SECRET) return "configurado";
+  return env.DATABASE_URL?.trim() ? "derivado" : "aleatorio";
+}
+
 export const ENV = {
   appId: process.env.VITE_APP_ID ?? "",
-  cookieSecret: process.env.JWT_SECRET ?? "dev-local-cookie-secret",
+  cookieSecret: resolveCookieSecret(),
   databaseUrl: process.env.DATABASE_URL ?? "",
   oAuthServerUrl: process.env.OAUTH_SERVER_URL ?? "",
   ownerOpenId: process.env.OWNER_OPEN_ID ?? "",

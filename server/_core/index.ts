@@ -15,6 +15,7 @@ import { whatsappWebhook } from "../whatsapp.webhook";
 import { runMigrationsResiliently } from "./runMigrations";
 import { registerApiGateway } from "../apiGateway";
 import { publicRateLimit, registerSecurityHeaders } from "./security";
+import { cookieSecretMode } from "./env";
 
 // Diagnóstico sem expor valor: só diz se cada segredo existe (e se tem tamanho
 // seguro). Serve para conferir pelo log do Render o que falta configurar.
@@ -26,6 +27,7 @@ function logSecurityConfig() {
   };
   console.log(
     "[Security] JWT_SECRET=" + status(process.env.JWT_SECRET, 32) +
+      " sessao=" + cookieSecretMode() +
       " MERCADO_PAGO_WEBHOOK_SECRET=" + status(process.env.MERCADO_PAGO_WEBHOOK_SECRET ?? process.env.MERCADOPAGO_WEBHOOK_SECRET) +
       " PUBLIC_APP_URL=" + status(process.env.PUBLIC_APP_URL) +
       " TWILIO_AUTH_TOKEN=" + status(process.env.TWILIO_AUTH_TOKEN),
